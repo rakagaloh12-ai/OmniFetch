@@ -15,6 +15,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract Project ZIP
+        run: |
+          ZIP_FILE="$(find . -maxdepth 1 -iname '*.zip' -type f | sort | head -n 1 || true)"
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Mengekstrak: $ZIP_FILE"
+            rm -rf _src
+            mkdir -p _src
+            unzip -q -o "$ZIP_FILE" -d _src
+            SEARCH_ROOT="_src"
+          else
+            SEARCH_ROOT="."
+          fi
+
+          SETTINGS_FILE="$(find "$SEARCH_ROOT" -not -path '*/__MACOSX/*' \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -type f | awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d' ' -f2- || true)"
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle / settings.gradle.kts tidak ditemukan!"
+            find "$SEARCH_ROOT" -maxdepth 3 -not -path '*/.git/*' -not -path '*/__MACOSX/*'
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Folder proyek ditemukan: $PROJECT_DIR"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -54,6 +79,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          cd "$PROJECT_DIR"
           if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon
